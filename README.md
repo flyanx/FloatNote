@@ -5,7 +5,7 @@
   <h1>FloatNote</h1>
   <p>A lightweight Windows desktop note-taking app — Notebook, To-Do, Screenshot & More</p>
   <p>
-    <img src="https://img.shields.io/badge/version-1.3.1-blue?style=flat-square" alt="version">
+    <img src="https://img.shields.io/badge/version-1.3.2-blue?style=flat-square" alt="version">
     <img src="https://img.shields.io/badge/platform-Windows-0078D6?style=flat-square&logo=windows" alt="platform">
     <img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="license">
     <img src="https://img.shields.io/badge/Tauri-2.0-24C8D8?style=flat-square&logo=tauri" alt="tauri">
@@ -25,7 +25,7 @@
 
 ## Introduction
 
-**FloatNote** is a lightweight Windows desktop note-taking app (~17 MB) that launches instantly. It combines **notebooks, to-do lists, screen capture, and multi-format import/export** in one place, with both rich-text and Markdown dual-mode editing, 8 theme options, window transparency and always-on-top — making quick note-taking as simple and natural as a sticky note.
+**FloatNote** is a lightweight Windows desktop note-taking app (~6 MB) that launches instantly. It combines **notebooks, to-do lists, screen capture, and multi-format import/export** in one place, with both rich-text and Markdown dual-mode editing, 8 theme options, window transparency and always-on-top — making quick note-taking as simple and natural as a sticky note.
 
 Built with [Tauri 2](https://tauri.app/) + [Vue 3](https://vuejs.org/) + [Rust](https://www.rust-lang.org/), it is 80%+ smaller than comparable Electron apps and uses significantly less memory.
 
@@ -101,8 +101,8 @@ Download the latest release from [Releases](https://github.com/flyanx/FloatNote/
 
 | File | Description | Size |
 |---|---|---|
-| `FloatNote_x.x.x_x64-setup.exe` | NSIS installer with Start Menu & desktop shortcuts | ~7 MB |
-| `floatnote.exe` | Portable edition, no install needed — just double-click to run | ~17 MB |
+| `笺记_1.3.2_x64-setup.exe` | NSIS installer with Start Menu & desktop shortcuts | ~6.5 MB |
+| `floatnote.exe` | Portable edition, no install needed — just double-click to run | ~6 MB |
 
 ### Option 2: Build from Source
 
@@ -207,6 +207,17 @@ FloatNote/
 ---
 
 ## Changelog
+
+### v1.3.2
+
+- Redesigned note right-click menu: rename input at top, pin/delete buttons inline, spring animation
+- Removed delete confirmation dialog — delete now executes immediately
+- Drag-and-drop reordering for notes (replaced move up/down buttons)
+- Refined color palette: 10 elegant colors with 2 brighter accent options
+- Binary size optimization: LTO, codegen-units=1, panic=abort, opt-level=z
+- Dependency pruning: image (PNG only), reqwest (rustls instead of native-tls)
+- Frontend: Terser compression with console removal and chunk splitting
+- UPX compression: exe reduced from 18 MB to 6 MB (65% smaller)
 
 ### v1.3.1
 

@@ -5,7 +5,7 @@
   <h1>笺记 FloatNote</h1>
   <p>轻量级 Windows 桌面便签笔记 · 记事本 & 待办事项</p>
   <p>
-    <img src="https://img.shields.io/badge/版本-1.3.1-blue?style=flat-square" alt="version">
+    <img src="https://img.shields.io/badge/版本-1.3.2-blue?style=flat-square" alt="version">
     <img src="https://img.shields.io/badge/平台-Windows-0078D6?style=flat-square&logo=windows" alt="platform">
     <img src="https://img.shields.io/badge/许可证-MIT-green?style=flat-square" alt="license">
     <img src="https://img.shields.io/badge/Tauri-2.0-24C8D8?style=flat-square&logo=tauri" alt="tauri">
@@ -27,7 +27,7 @@
 
 ## 简介
 
-**笺记（FloatNote）** 是一款轻量级 Windows 桌面笔记软件，体积仅约 17MB，启动秒开。集**记事本、待办事项、屏幕截图、多格式导入导出**于一体，支持富文本与 Markdown 双模式编辑、8 种主题切换、窗口透明度调节与置顶，让随手记录像便签一样简单自然。
+**笺记（FloatNote）** 是一款轻量级 Windows 桌面笔记软件，体积仅约 6MB，启动秒开。集**记事本、待办事项、屏幕截图、多格式导入导出**于一体，支持富文本与 Markdown 双模式编辑、8 种主题切换、窗口透明度调节与置顶，让随手记录像便签一样简单自然。
 
 基于 [Tauri 2](https://tauri.app/) + [Vue 3](https://vuejs.org/) + [Rust](https://www.rust-lang.org/) 构建，相比 Electron 方案体积缩小 80% 以上，内存占用更低。
 
@@ -103,8 +103,8 @@
 
 | 文件 | 说明 | 大小 |
 |---|---|---|
-| `笺记_x.x.x_x64-setup.exe` | NSIS 安装程序，支持开始菜单和桌面快捷方式 | ~7 MB |
-| `floatnote.exe` | 便携版，免安装，下载后直接双击运行 | ~17 MB |
+| `笺记_1.3.2_x64-setup.exe` | NSIS 安装程序，支持开始菜单和桌面快捷方式 | ~6.5 MB |
+| `floatnote.exe` | 便携版，免安装，下载后直接双击运行 | ~6 MB |
 
 ### 方式二：源码构建
 
@@ -209,6 +209,17 @@ FloatNote/
 ---
 
 ## 更新日志
+
+### v1.3.2
+
+- 重新设计笔记右键菜单：重命名输入框置顶，置顶/删除按钮并排，弹性弹出动画
+- 移除右键删除确认窗口，点击删除直接执行
+- 笔记拖拽排序，替代上移/下移按钮
+- 精简颜色面板为 10 个素雅色 + 2 个明亮补充色
+- 二进制体积优化：LTO、codegen-units=1、panic=abort、opt-level=z
+- 依赖精简：image 仅保留 PNG、reqwest 用 rustls 替代 native-tls
+- 前端 Terser 压缩：移除 console、注释，chunk 拆分
+- UPX 压缩：exe 从 18MB 降至 6MB（减小 65%）
 
 ### v1.3.1
 
