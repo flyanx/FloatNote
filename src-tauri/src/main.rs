@@ -215,8 +215,6 @@ fn capture_screen(
     state: tauri::State<ScreenshotState>,
     win_state: tauri::State<MainWindowState>,
 ) -> Result<serde_json::Value, String> {
-    println!("[截图] 开始截取屏幕...");
-
     // 保存主窗口状态
     if let Some(main) = app.get_webview_window("main") {
         let pos = main.outer_position().ok();
@@ -226,7 +224,6 @@ fn capture_screen(
     }
 
     let monitors = xcap::Monitor::all().map_err(|e| format!("获取显示器列表失败: {}", e))?;
-    println!("[截图] 找到 {} 个显示器", monitors.len());
     let monitor = monitors.iter()
         .find(|m| m.is_primary().unwrap_or(false))
         .or_else(|| monitors.first())

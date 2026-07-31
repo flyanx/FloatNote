@@ -1,120 +1,106 @@
 ﻿<template>
   <div class="note-panel">
-    <!-- 笔记列表侧栏 -->
+    <!-- 笔记列表侧栏（图标列模式） -->
     <div class="note-sidebar" v-show="sidebarVisible">
       <div class="sidebar-header">
-        <button class="add-note-btn" @click="addNote" :title="$t('note.sidebar.addNewTitle')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <button class="add-note-icon-btn" @click="addNote" :title="$t('note.sidebar.addNewTitle')">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
-          <span>{{ $t('note.sidebar.addNew') }}</span>
         </button>
       </div>
 
-      <div class="note-list">
+      <div class="note-icon-list">
         <div
-          v-for="(note, idx) in displayedNotes"
-          :key="note.id"          class="note-item"
-          :class="{ active: activeNoteId === note.id, pinned: note.pinned }"
+          v-for="note in displayedNotes"
+          :key="note.id"
+          class="note-icon-item"
+          :class="{ active: activeNoteId === note.id, pinned: note.pinned, 'has-color': note.color, dragging: dragNoteId === note.id, 'drag-over-top': dragOverNoteId === note.id && dragOverPos === 'top', 'drag-over-bottom': dragOverNoteId === note.id && dragOverPos === 'bottom' }"
+          draggable="true"
           @click="selectNote(note.id)"
           @contextmenu.prevent="openNoteCtxMenu($event, note)"
-          :style="{ borderLeftColor: note.pinned ? 'var(--accent)' : (note.color || 'transparent'), borderLeftWidth: note.pinned ? '3px' : '3px', borderLeftStyle: 'solid' }"
+          @dragstart="onNoteDragStart($event, note)"
+          @dragover.prevent="onNoteDragOver($event, note)"
+          @dragleave="onNoteDragLeave(note)"
+          @drop.prevent="onNoteDrop($event, note)"
+          @dragend="onNoteDragEnd"
+          :style="{ background: note.color || 'var(--bg-hover)' }"
+          :title="note.title || $t('note.item.untitled')"
         >
-          <div class="note-item-content">
-            <div class="note-item-title">
-              <svg v-if="note.pinned" class="note-pin-icon" width="10" height="10" viewBox="0 0 24 24" fill="var(--accent)" stroke="var(--accent)" stroke-width="1.5">
-                <path d="M15 4.5l-1.5 4.5 3.5 2-2 4.5H9l-2-4.5 3.5-2L9 4.5"/>
-                <line x1="12" y1="13.5" x2="12" y2="20"/>
-                <line x1="10" y1="20" x2="14" y2="20"/>
-              </svg>
-              {{ note.title || $t('note.item.untitled') }}
-            </div>
-            <div class="note-item-preview">{{ getPreview(note.content) }}</div>
-          </div>
-          <button class="note-del-btn" @click.stop="deleteNote(note.id)" :title="$t('note.item.deleteTitle')">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
+          <span class="note-icon-text">{{ getNoteIconText(note) }}</span>
+          <span v-if="note.pinned" class="note-icon-pin"></span>
         </div>
-        <div v-if="displayedNotes.length === 0" class="note-empty-state">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--text-placeholder)" stroke-width="1.5">
+        <div v-if="displayedNotes.length === 0" class="note-icon-empty">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-placeholder)" stroke-width="1.5">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
             <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
           </svg>
-          <span v-if="searchQuery">{{ $t('note.empty.noMatch') }}</span>
-          <span v-else>{{ $t('note.empty.noNotes') }}</span>
         </div>
       </div>
-      <!-- 搜索栏，放在底部，更隐蔽 -->
-      <div class="sidebar-search" :class="{ active: searchQuery }">
+
+      <!-- 搜索栏（紧凑版） -->
+      <div class="sidebar-search-compact" :class="{ active: searchQuery }">
         <input
-          class="search-input"
+          class="search-input-compact"
           v-model="searchQuery"
           :placeholder="$t('note.search.placeholder')"
           @input="onSearchInput"
         />
-        <svg class="search-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg class="search-icon-compact" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
-        <svg v-if="searchQuery" class="search-clear" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" @click="searchQuery = ''">
+        <svg v-if="searchQuery" class="search-clear-compact" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" @click="searchQuery = ''">
           <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
         </svg>
       </div>
+
       <!-- 笔记右键菜单 -->
       <transition name="ctx-menu">
         <div class="note-ctx-menu" v-if="noteCtxMenu.visible" :style="{ left: noteCtxMenu.x + 'px', top: noteCtxMenu.y + 'px' }" @click.stop>
-          <!-- 置顶 -->
-          <button class="ctx-menu-item pin-item" @click="pinNoteToTop" :class="{ pinned: isNotePinned(noteCtxMenu.note) }">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="17" x2="12" y2="22"/>
-              <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17z"/>
-            </svg>
-            {{ isNotePinned(noteCtxMenu.note) ? $t('note.ctx.unpin') : $t('note.ctx.pin') }}
-          </button>
-          <div class="ctx-menu-divider"></div>
-          <!-- 上移 / 下移（美化版） -->
-          <div class="ctx-move-row">
-            <button class="ctx-move-btn" @click="moveNoteUp" :disabled="!canMoveNoteUp" :title="$t('note.ctx.moveUpTitle')">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <polyline points="18 15 12 9 6 15"/>
+          <!-- 重命名输入框 + 操作按钮 -->
+          <div class="ctx-top-bar">
+            <input
+              ref="renameInputRef"
+              class="ctx-rename-input"
+              v-model="renameValue"
+              :placeholder="$t('note.editor.titlePlaceholder')"
+              maxlength="50"
+              @keydown.enter="onRenameEnter"
+              @keydown.escape="closeNoteCtxMenu"
+            />
+            <button class="ctx-icon-btn ctx-pin-btn" @click="pinNoteToTop" :class="{ pinned: isNotePinned(noteCtxMenu.note) }" :title="isNotePinned(noteCtxMenu.note) ? $t('note.ctx.unpin') : $t('note.ctx.pin')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="17" x2="12" y2="22"/>
+                <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17z"/>
               </svg>
             </button>
-            <span class="ctx-move-label">{{ $t('note.ctx.sortLabel') }}</span>
-            <button class="ctx-move-btn" @click="moveNoteDown" :disabled="!canMoveNoteDown" :title="$t('note.ctx.moveDownTitle')">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                <polyline points="6 9 12 15 18 9"/>
+            <button class="ctx-icon-btn ctx-del-btn" @click="deleteNoteFromCtx" :title="$t('common.delete')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               </svg>
             </button>
           </div>
-          <div class="ctx-menu-divider"></div>
-          <!-- 笔记颜色快速设置（两行 4+4） -->
-          <div class="ctx-color-row-v2">
+          <!-- Emoji 图标（10个一排） -->
+          <div class="ctx-emoji-row">
             <button
-              v-for="c in noteColors.slice(0,4)"
+              v-for="emoji in quickEmojis"
+              :key="emoji"
+              class="ctx-emoji-btn"
+              :class="{ active: noteCtxMenu.note?.icon === emoji && !(noteCtxMenu.note?.title || '').trim() }"
+              @click.stop="setNoteIcon(emoji)"
+            >{{ emoji }}</button>
+          </div>
+          <!-- 底色颜色（一排） -->
+          <div class="ctx-color-row-single">
+            <button
+              v-for="c in noteColors"
               :key="c"
               class="ctx-color-chip"
               :class="{ active: noteCtxMenu.note?.color === c }"
               :style="{ '--chip-color': c }"
               @click.stop="setNoteColorFromCtx(c)"
             >
-              <span class="chip-dot"></span>
-              <svg v-if="noteCtxMenu.note?.color === c" class="chip-check" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            </button>
-          </div>
-          <div class="ctx-color-row-v2">
-            <button
-              v-for="c in noteColors.slice(4,8)"
-              :key="c"
-              class="ctx-color-chip"
-              :class="{ active: noteCtxMenu.note?.color === c }"
-              :style="{ '--chip-color': c }"
-              @click.stop="setNoteColorFromCtx(c)"
-            >
-              <span class="chip-dot"></span>
-              <svg v-if="noteCtxMenu.note?.color === c" class="chip-check" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              <svg v-if="noteCtxMenu.note?.color === c" class="chip-check" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
             </button>
           </div>
         </div>
@@ -131,6 +117,42 @@
       v-if="activeNote"
     >
       <div class="editor-header">
+        <!-- 侧边栏隐藏时的紧凑型笔记选择器 -->
+        <div class="note-selector-wrap" v-if="!sidebarVisible" @click.stop>
+          <button class="note-selector-btn" @click="showNoteSelector = !showNoteSelector" :title="$t('note.sidebar.addNew')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+          <transition name="color-pop">
+            <div class="note-selector-dropdown" v-if="showNoteSelector" @click.stop>
+              <button class="note-selector-add" @click="addNote(); showNoteSelector = false">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                {{ $t('note.sidebar.addNew') }}
+              </button>
+              <div class="note-selector-list">
+                <div
+                  v-for="note in displayedNotes"
+                  :key="note.id"
+                  class="note-selector-item"
+                  :class="{ active: activeNoteId === note.id, pinned: note.pinned }"
+                  @click="selectNote(note.id); showNoteSelector = false"
+                >
+                  <svg v-if="note.pinned" class="note-selector-pin" width="9" height="9" viewBox="0 0 24 24" fill="var(--accent)" stroke="var(--accent)" stroke-width="1.5">
+                    <path d="M15 4.5l-1.5 4.5 3.5 2-2 4.5H9l-2-4.5 3.5-2L9 4.5"/><line x1="12" y1="13.5" x2="12" y2="20"/><line x1="10" y1="20" x2="14" y2="20"/>
+                  </svg>
+                  <span class="note-selector-name">{{ note.title || $t('note.item.untitled') }}</span>
+                  <span class="note-selector-preview">{{ getPreview(note.content) }}</span>
+                </div>
+                <div v-if="displayedNotes.length === 0" class="note-selector-empty">
+                  {{ $t('note.empty.noNotes') }}
+                </div>
+              </div>
+            </div>
+          </transition>
+        </div>
         <input
           class="note-title-input selectable"
           v-model="activeNote.title"
@@ -508,12 +530,21 @@ const markdownPreview = ref(false)
 const editableDiv = ref(null)
 const noteEditorEl = ref(null)
 const showColorPicker = ref(false)
-const sidebarVisible = ref(localStorage.getItem('sn-sidebar-visible') !== '0')
+const sidebarVisible = ref(localStorage.getItem('sn-sidebar-visible') === '1')
 const showBookMenu = ref(false)
 const editingBookId = ref(null)
+const showNoteSelector = ref(false)
+const renameValue = ref('')
+const renameInputRef = ref(null)
 const isDragOver = ref(false)
 const isComposing = ref(false) // 跟踪 IME 输入法组合状态
 const noteColors = NOTE_COLORS
+const quickEmojis = ['📝', '📌', '⭐', '💡', '🔥', '🎯', '✅', '❤️', '🚀', '🌙']
+
+// 拖拽排序状态
+const dragNoteId = ref(null)
+const dragOverNoteId = ref(null)
+const dragOverPos = ref(null) // 'top' | 'bottom'
 
 // 截图相关
 const showScreenshotMenu = ref(false)
@@ -529,7 +560,6 @@ const selectedImgHeight = ref(0)
 
 // 笔记右键菜单
 const { menu: noteCtxMenu, open: openNoteCtxMenuBase, close: closeNoteCtxMenuBase } = useContextMenu()
-const noteDeleteConfirm = ref(false)
 const { toast, showToast } = useToast()
 let saveTimer = null
 
@@ -539,12 +569,12 @@ const notes = computed(() => activeBook.value?.notes || [])
 // 搜索关键词
 const searchQuery = ref('')
 
-// 显示笔记列表：置顶在前，其余按创建时间倒序，支持搜索过滤
+// 显示笔记列表：保持数组顺序（支持拖拽排序），置顶在前，支持搜索过滤
 const displayedNotes = computed(() => {
   const sorted = [...notes.value].sort((a, b) => {
     if (a.pinned && !b.pinned) return -1
     if (!a.pinned && b.pinned) return 1
-    return (b.createdAt || 0) - (a.createdAt || 0)
+    return 0 // 非置顶保持原数组顺序（拖拽排序生效）
   })
   const q = searchQuery.value.trim().toLowerCase()
   if (!q) return sorted
@@ -581,7 +611,6 @@ const markdownHtml = computed(() => {
   try {
     // 自定义 renderer 支持图片扩展语法: ![alt](url "=WIDTH ALIGN")
     const renderer = new marked.Renderer()
-    const origImage = renderer.image.bind(renderer)
     renderer.image = function(token) {
       // marked v18+ 传 token 对象 { href, title, text }
       const href = token.href || ''
@@ -599,7 +628,13 @@ const markdownHtml = computed(() => {
       else style += 'display:block;'
       return `<img src="${href}" alt="${text}" style="${style}" />`
     }
-    return marked.parse(activeNote.value.content || '', { breaks: true, gfm: true, renderer })
+    // 预处理：保留连续空行，marked 默认会吞掉多余空行
+    let content = activeNote.value.content || ''
+    content = content.replace(/\n{3,}/g, (match) => {
+      const extra = match.split('\n').length - 2
+      return '\n\n' + '&nbsp;\n\n'.repeat(extra)
+    })
+    return marked.parse(content, { breaks: true, gfm: true, renderer })
   } catch {
     return activeNote.value.content
   }
@@ -610,6 +645,7 @@ function addNotebook() {
   const book = { id: Date.now(), name: t('note.book.defaultName', { n: notebooks.value.length + 1 }), notes: [] }
   notebooks.value.push(book)
   activeBookId.value = book.id
+  activeNoteId.value = null
   showBookMenu.value = false
   saveData()
   window.dispatchEvent(new CustomEvent('notebooks-updated'))
@@ -618,7 +654,13 @@ function addNotebook() {
 function switchBook(id) {
   activeBookId.value = id
   showBookMenu.value = false
-  activeNoteId.value = notes.value.length ? notes.value[0].id : null
+  // 恢复该笔记本下最近查看的笔记，而非总是第一篇
+  const savedNoteId = localStorage.getItem('sn-active-note')
+  if (savedNoteId && notes.value.find(n => n.id == savedNoteId)) {
+    activeNoteId.value = Number(savedNoteId)
+  } else {
+    activeNoteId.value = notes.value.length ? notes.value[0].id : null
+  }
   localStorage.setItem('sn-active-book', id)
 }
 
@@ -864,65 +906,73 @@ function insertTable() {
 
 const pinnedCount = computed(() => notes.value.filter(n => n.pinned).length)
 
+// 拖拽排序处理
+function onNoteDragStart(e, note) {
+  dragNoteId.value = note.id
+  e.dataTransfer.effectAllowed = 'move'
+  e.dataTransfer.setData('text/plain', String(note.id))
+}
+
+function onNoteDragOver(e, note) {
+  if (!dragNoteId.value || dragNoteId.value === note.id) return
+  const rect = e.currentTarget.getBoundingClientRect()
+  const midY = rect.top + rect.height / 2
+  dragOverNoteId.value = note.id
+  dragOverPos.value = e.clientY < midY ? 'top' : 'bottom'
+}
+
+function onNoteDragLeave(note) {
+  if (dragOverNoteId.value === note.id) {
+    dragOverNoteId.value = null
+    dragOverPos.value = null
+  }
+}
+
+function onNoteDrop(e, note) {
+  if (!dragNoteId.value || dragNoteId.value === note.id) return
+  const fromId = dragNoteId.value
+  const toId = note.id
+  if (!activeBook.value) return
+  const arr = activeBook.value.notes
+  const fromIdx = arr.findIndex(n => n.id === fromId)
+  const toIdx = arr.findIndex(n => n.id === toId)
+  if (fromIdx < 0 || toIdx < 0) return
+
+  // 根据拖放位置决定插入点
+  let insertIdx = dragOverPos.value === 'top' ? toIdx : toIdx + 1
+  // 移除拖动元素
+  const [moved] = arr.splice(fromIdx, 1)
+  // 如果从前面移到后面，索引需要减1
+  if (fromIdx < insertIdx) insertIdx--
+  arr.splice(insertIdx, 0, moved)
+  saveData()
+
+  // 清理状态
+  dragNoteId.value = null
+  dragOverNoteId.value = null
+  dragOverPos.value = null
+}
+
+function onNoteDragEnd() {
+  dragNoteId.value = null
+  dragOverNoteId.value = null
+  dragOverPos.value = null
+}
+
 // 笔记右键菜单 - 置顶
 function openNoteCtxMenu(e, note) {
   openNoteCtxMenuBase(e, { note })
-  noteDeleteConfirm.value = false
+  // 初始化重命名输入框的值为当前笔记标题
+  renameValue.value = note?.title || ''
+  nextTick(() => {
+    renameInputRef.value?.focus()
+    renameInputRef.value?.select()
+  })
 }
 
 function isNotePinned(note) {
   if (!note) return false
   return !!note.pinned
-}
-
-const canMoveNoteUp = computed(() => {
-  const note = noteCtxMenu.value.note
-  if (!note || !activeBook.value) return false
-  const idx = activeBook.value.notes.findIndex(n => n.id === note.id)
-  if (idx <= 0) return false
-  // 非置顶笔记不能越过置顶边界上移
-  const pn = pinnedCount.value
-  if (!note.pinned && idx === pn) return false
-  return true
-})
-
-const canMoveNoteDown = computed(() => {
-  const note = noteCtxMenu.value.note
-  if (!note || !activeBook.value) return false
-  const idx = activeBook.value.notes.findIndex(n => n.id === note.id)
-  if (idx < 0 || idx >= activeBook.value.notes.length - 1) return false
-  // 置顶笔记不能越过边界下移到非置顶区
-  const pn = pinnedCount.value
-  if (note.pinned && idx === pn - 1 && pn > 0) return false
-  return true
-})
-
-function moveNoteUp() {
-  const note = noteCtxMenu.value.note
-  if (!note || !activeBook.value) return
-  const idx = activeBook.value.notes.findIndex(n => n.id === note.id)
-  if (idx <= 0) return
-  // 非置顶笔记不能越过边界上移到置顶区
-  const pn = pinnedCount.value
-  if (!note.pinned && idx === pn) return
-  activeBook.value.notes.splice(idx, 1)
-  activeBook.value.notes.splice(idx - 1, 0, note)
-  saveData()
-  closeNoteCtxMenuBase()
-}
-
-function moveNoteDown() {
-  const note = noteCtxMenu.value.note
-  if (!note || !activeBook.value) return
-  const idx = activeBook.value.notes.findIndex(n => n.id === note.id)
-  if (idx < 0 || idx >= activeBook.value.notes.length - 1) return
-  // 置顶笔记不能越过边界下移到非置顶区
-  const pn = pinnedCount.value
-  if (note.pinned && idx === pn - 1 && pn > 0) return
-  activeBook.value.notes.splice(idx, 1)
-  activeBook.value.notes.splice(idx + 1, 0, note)
-  saveData()
-  closeNoteCtxMenuBase()
 }
 
 function setNoteColorFromCtx(color) {
@@ -939,7 +989,6 @@ function setNoteColorFromCtx(color) {
 function deleteNoteFromCtx() {
   const note = noteCtxMenu.value.note
   closeNoteCtxMenuBase()
-  noteDeleteConfirm.value = false
   if (!note) return
   deleteNote(note.id)
 }
@@ -965,9 +1014,53 @@ function pinNoteToTop() {
   activeNoteId.value = note.id
 }
 
-function closeNoteCtxMenu() {
+function closeNoteCtxMenu(saveRename = false) {
+  // 点击空白关闭时自动保存重命名（与回车一致），Escape 不保存
+  if (saveRename && noteCtxMenu.value.note) {
+    const note = noteCtxMenu.value.note
+    const realNote = activeBook.value?.notes.find(n => n.id === note.id)
+    if (realNote && renameValue.value.trim() !== (realNote.title || '').trim()) {
+      realNote.title = renameValue.value.trim()
+      saveData()
+    }
+  }
   closeNoteCtxMenuBase()
-  noteDeleteConfirm.value = false
+}
+
+// 获取笔记图标文字：标题优先（正确处理 emoji 代理对），无标题时用 icon，都没有则用 #
+function getNoteIconText(note) {
+  if (!note) return '?'
+  const title = (note.title || '').trim()
+  if (title) return [...title][0] || title.charAt(0)
+  if (note.icon) return note.icon
+  return '#'
+}
+
+// 设置笔记 emoji 图标
+function setNoteIcon(emoji) {
+  const note = noteCtxMenu.value.note
+  if (!note || !activeBook.value) return
+  // note 是对 activeBook.notes 中实际对象的引用，直接修改即可
+  note.icon = emoji
+  saveData()
+}
+
+// 确认重命名（从右键菜单内联输入框）
+function confirmRename() {
+  const note = noteCtxMenu.value.note
+  if (!note || !activeBook.value) return
+  const realNote = activeBook.value.notes.find(n => n.id === note.id)
+  if (realNote) {
+    realNote.title = renameValue.value.trim()
+    saveData()
+  }
+  closeNoteCtxMenuBase()
+}
+
+// 回车确认重命名（防止 IME 组合输入时误触发）
+function onRenameEnter(e) {
+  if (e.isComposing) return
+  confirmRename()
 }
 
 function addNote() {
@@ -1469,7 +1562,12 @@ function getNoteHtmlContent() {
   }
   // Markdown 模式：用 marked 渲染为 HTML
   try {
-    return marked.parse(activeNote.value.content || '', { breaks: true, gfm: true })
+    let content = activeNote.value.content || ''
+    content = content.replace(/\n{3,}/g, (match) => {
+      const extra = match.split('\n').length - 2
+      return '\n\n' + '&nbsp;\n\n'.repeat(extra)
+    })
+    return marked.parse(content, { breaks: true, gfm: true })
   } catch {
     return activeNote.value.content || ''
   }
@@ -1755,8 +1853,11 @@ function loadData() {
     }
   })
 
-  // 确保默认是富文本模式（如果没有显式启用 Markdown）
-  if (localStorage.getItem('sn-markdown-mode') !== '1') {
+  // 根据存储的偏好设置编辑模式（修复：markdown 模式下必须同步设置 richMode=false）
+  if (localStorage.getItem('sn-markdown-mode') === '1') {
+    richMode.value = false
+    markdownMode.value = true
+  } else {
     richMode.value = true
     markdownMode.value = false
   }
@@ -1785,10 +1886,9 @@ watch(activeNoteId, (newId) => {
   })
 })
 
-// 监听笔记本切换，自动选中第一个笔记
+// 监听笔记本切换：仅持久化 bookId，笔记选中由 switchBook/deleteBook/addNotebook 各自处理
 watch(activeBookId, () => {
   if (!_initialized || _isLoading) return
-  activeNoteId.value = notes.value.length ? notes.value[0].id : null
   localStorage.setItem('sn-active-book', activeBookId.value)
 })
 
@@ -1803,7 +1903,10 @@ watch(richMode, (val) => {
   } else {
     // 切换到 Markdown：先保存富文本 HTML，再提取纯文本
     saveRichContent()
-    if (editableDiv.value?.innerHTML) {
+    const html = editableDiv.value?.innerHTML || ''
+    // 安全检查：只有当内容确实包含 HTML 标签时才提取纯文本，
+    // 避免将 markdown 原文（被错误地设为 innerHTML）当作 HTML 处理导致空行和空格丢失
+    if (html && /<[a-z][\s\S]*>/i.test(html)) {
       const plain = editableDiv.value.innerText || editableDiv.value.textContent || ''
       activeNote.value.content = plain
       debounceSave()
@@ -1840,14 +1943,15 @@ const _noteListeners = {
 
 onMounted(() => {
   loadData()
-  if (localStorage.getItem('sn-markdown-mode') === '1') {
-    markdownMode.value = true
-  }
   document.addEventListener('click', (e) => {
     if (showBookMenu.value) showBookMenu.value = false
     if (showColorPicker.value) showColorPicker.value = false
-    if (noteCtxMenu.value.visible) closeNoteCtxMenu()
+    if (noteCtxMenu.value.visible) closeNoteCtxMenu(true)
     if (showListDropdown.value) showListDropdown.value = false
+    if (showNoteSelector.value) {
+      const wrap = document.querySelector('.note-selector-wrap')
+      if (wrap && !wrap.contains(e.target)) showNoteSelector.value = false
+    }
     if (showScreenshotMenu.value) {
       const wrap = document.querySelector('.screenshot-btn-wrap')
       if (wrap && !wrap.contains(e.target)) showScreenshotMenu.value = false
@@ -1904,6 +2008,15 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  // 组件卸载时刷新未保存的内容 + 持久化当前笔记选中状态
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+    saveData()
+  }
+  if (activeNoteId.value) {
+    localStorage.setItem('sn-active-note', activeNoteId.value)
+  }
   window.removeEventListener('switch-notebook', _noteListeners.switchNotebook)
   window.removeEventListener('add-notebook', _noteListeners.addNotebook)
   window.removeEventListener('delete-notebook', _noteListeners.deleteNotebook)
@@ -1961,20 +2074,23 @@ defineExpose({
 }
 
 .note-sidebar {
-  width: 110px;
+  width: 42px;
   flex-shrink: 0;
   border-right: 0.5px solid var(--border);
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
+  align-items: center;
 }
 
 /* sidebar-header: 只含新建按钮 */
 .sidebar-header {
   display: flex;
   align-items: center;
-  padding: 8px 6px;
+  justify-content: center;
+  padding: 6px 0;
   border-bottom: 0.5px solid var(--border);
+  width: 100%;
 }
 
 .sidebar-title {
@@ -2136,64 +2252,60 @@ defineExpose({
   background: var(--accent-light);
 }
 
-.add-note-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: 1;
-  padding: 8px 0;
+.add-note-icon-btn {
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
   border: 1.5px dashed var(--border-strong);
   background: transparent;
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   cursor: pointer;
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  font-family: var(--font);
   transition: all var(--transition);
 }
 
-.add-note-btn:hover {
+.add-note-icon-btn:hover {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-light);
   border-style: solid;
 }
 
-.add-note-btn:active {
-  transform: scale(0.97);
+.add-note-icon-btn:active {
+  transform: scale(0.92);
 }
 
-.sidebar-search {
+/* 紧凑搜索栏 */
+.sidebar-search-compact {
   position: relative;
-  padding: 4px 6px 6px;
+  padding: 4px;
   border-top: 0.5px solid var(--border);
   opacity: 0.5;
   transition: opacity var(--transition-fast);
+  width: 100%;
+  box-sizing: border-box;
 }
 
-.sidebar-search:hover,
-.sidebar-search.active {
+.sidebar-search-compact:hover,
+.sidebar-search-compact.active {
   opacity: 1;
 }
 
-.sidebar-search .search-icon {
+.sidebar-search-compact .search-icon-compact {
   position: absolute;
-  left: 12px;
+  left: 8px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-placeholder);
   pointer-events: none;
 }
 
-.search-input {
+.search-input-compact {
   width: 100%;
-  padding: 4px 8px 4px 22px;
+  padding: 3px 6px 3px 18px;
   border: 0.5px solid transparent;
   background: transparent;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-primary);
   font-family: var(--font);
   outline: none;
@@ -2201,27 +2313,27 @@ defineExpose({
   box-sizing: border-box;
 }
 
-.search-input::placeholder {
+.search-input-compact::placeholder {
   color: transparent;
 }
 
-.sidebar-search:hover .search-input::placeholder,
-.sidebar-search.active .search-input::placeholder {
+.sidebar-search-compact:hover .search-input-compact::placeholder,
+.sidebar-search-compact.active .search-input-compact::placeholder {
   color: var(--text-placeholder);
 }
 
-.search-input:focus {
+.search-input-compact:focus {
   border-color: var(--accent);
   background: var(--bg-input);
 }
 
-.search-input:focus ~ .search-icon {
+.search-input-compact:focus ~ .search-icon-compact {
   color: var(--accent);
 }
 
-.search-clear {
+.search-clear-compact {
   position: absolute;
-  right: 12px;
+  right: 6px;
   top: 50%;
   transform: translateY(-50%);
   cursor: pointer;
@@ -2230,74 +2342,88 @@ defineExpose({
   transition: opacity var(--transition-fast);
 }
 
-.search-clear:hover {
+.search-clear-compact:hover {
   opacity: 1;
   color: var(--text-primary);
 }
 
-.note-list {
+/* 图标列表 */
+.note-icon-list {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 4px;
-}
-
-.note-empty-state {
+  padding: 5px 3px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px 8px;
-  color: var(--text-placeholder);
-  font-size: 11px;
-  text-align: center;
+  gap: 3px;
 }
 
-.note-item {
+.note-icon-empty {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  align-items: center;
+  justify-content: center;
+  padding: 16px 0;
+  color: var(--text-placeholder);
+}
+
+.note-icon-item {
+  width: 30px; height: 30px;
+  border-radius: 7px;
   cursor: pointer;
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: all var(--transition);
-  margin-bottom: 2px;
-  min-height: 52px;
-  border: 0.5px solid transparent;
-}
-
-.note-item:hover {
-  background: var(--bg-hover);
-  border-color: var(--border);
-}
-.note-item.active {
-  background: var(--accent-light);
-  border-color: var(--accent);
-  box-shadow: var(--shadow-sm);
-}
-
-.note-item-title {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.3;
-  margin-bottom: 3px;
-}
-
-.note-item-content {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 置顶图标：内联在标题前 */
-.note-pin-icon {
   flex-shrink: 0;
-  vertical-align: middle;
-  opacity: 0.75;
+}
+
+.note-icon-item:hover {
+  filter: brightness(1.1);
+  transform: scale(1.05);
+}
+
+.note-icon-item.active {
+  box-shadow: 0 0 0 2px var(--accent), 0 2px 8px rgba(0,0,0,0.15);
+}
+
+.note-icon-item.dragging {
+  opacity: 0.4;
+}
+
+.note-icon-item.drag-over-top {
+  box-shadow: 0 -2px 0 0 var(--accent);
+}
+
+.note-icon-item.drag-over-bottom {
+  box-shadow: 0 2px 0 0 var(--accent);
+}
+
+.note-icon-item.drag-over-top.active,
+.note-icon-item.drag-over-bottom.active {
+  box-shadow: 0 0 0 2px var(--accent), 0 2px 8px rgba(0,0,0,0.15);
+}
+
+.note-icon-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  user-select: none;
+  line-height: 1;
+}
+
+.note-icon-item.has-color .note-icon-text {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+.note-icon-pin {
+  position: absolute;
+  top: 1px; right: 1px;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.2);
 }
 
 /* 笔记右键菜单 */
@@ -2306,35 +2432,115 @@ defineExpose({
   z-index: 500;
   background: var(--bg-surface);
   border: 0.5px solid var(--border);
-  border-radius: 8px;
-  padding: 4px;
-  box-shadow: 0 6px 24px rgba(0,0,0,0.2);
-  min-width: auto;
-  width: max-content;
-  animation: fadeIn 0.1s ease;
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.1);
+  min-width: 220px;
+  animation: ctxPopIn 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.note-item-preview {
-  font-size: 11px;
+@keyframes ctxPopIn {
+  from { opacity: 0; transform: scale(0.92) translateY(-4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* 顶部栏：重命名输入框 + 置顶/删除按钮 */
+.ctx-top-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 0 5px 0;
+}
+
+.ctx-rename-input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  font-family: var(--font);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.ctx-rename-input:focus {
+  border-color: var(--accent);
+}
+
+.ctx-icon-btn {
+  width: 28px; height: 28px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
   color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.3;
+  transition: all 0.12s ease;
+  padding: 0;
 }
 
-.note-del-btn {
-  position: absolute;
-  top: 4px; right: 4px;
-  width: 18px; height: 18px;
-  border: none; background: transparent;
-  border-radius: 4px; cursor: pointer;
-  display: none; align-items: center; justify-content: center;
-  color: var(--text-tertiary); transition: all var(--transition);
+.ctx-icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
-.note-item:hover .note-del-btn { display: flex; }
-.note-del-btn:hover { background: var(--danger-light); color: var(--danger); }
+.ctx-pin-btn.pinned {
+  color: var(--accent);
+}
+
+.ctx-pin-btn.pinned:hover {
+  background: var(--accent-light);
+}
+
+.ctx-del-btn:hover {
+  color: var(--danger) !important;
+  background: var(--danger-light) !important;
+}
+
+/* Emoji 图标选择（10个一排） */
+.ctx-emoji-row {
+  display: flex;
+  gap: 2px;
+  padding: 4px 2px;
+  justify-content: center;
+  border-top: 1px solid var(--border);
+}
+
+.ctx-emoji-btn {
+  width: 24px; height: 24px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1.5px solid transparent;
+  background: transparent;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.12s ease;
+  padding: 0;
+  line-height: 1;
+}
+
+.ctx-emoji-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border);
+}
+
+.ctx-emoji-btn.active {
+  background: var(--accent-light);
+  border-color: var(--accent);
+}
+
+/* 底色选择（单排，与 emoji 行等宽） */
+.ctx-color-row-single {
+  display: flex;
+  gap: 2px;
+  padding: 4px 2px 2px 2px;
+  justify-content: center;
+}
 
 .note-editor {
   flex: 1;
@@ -2350,6 +2556,102 @@ defineExpose({
   padding: 10px 14px 8px;
   border-bottom: 0.5px solid var(--border);
   gap: 8px;
+}
+
+/* 紧凑型笔记选择器（侧边栏隐藏时使用） */
+.note-selector-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.note-selector-btn {
+  width: 26px; height: 26px;
+  border: none; background: transparent;
+  border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-secondary);
+  transition: all 0.15s ease;
+}
+
+.note-selector-btn:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+
+.note-selector-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 200px;
+  max-height: 320px;
+  background: var(--bg-surface);
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.note-selector-add {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px;
+  border: none; background: transparent;
+  cursor: pointer;
+  font-size: 12px; font-weight: 500;
+  color: var(--accent);
+  border-bottom: 0.5px solid var(--border);
+  font-family: var(--font);
+}
+
+.note-selector-add:hover { background: var(--bg-hover); }
+
+.note-selector-list {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.note-selector-item {
+  display: flex; align-items: center; gap: 4px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-secondary);
+  transition: background 0.12s ease;
+  border-left: 3px solid transparent;
+}
+
+.note-selector-item:hover { background: var(--bg-hover); }
+
+.note-selector-item.active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  font-weight: 500;
+  border-left-color: var(--accent);
+}
+
+.note-selector-item.pinned { border-left-color: var(--accent); }
+
+.note-selector-pin { flex-shrink: 0; }
+
+.note-selector-name {
+  flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.note-selector-preview {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 60px;
+}
+
+.note-selector-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
 
 .note-title-input {
@@ -2957,92 +3259,10 @@ defineExpose({
 .md-preview del { text-decoration: line-through; color: var(--text-tertiary); }
 .md-preview input[type="checkbox"] { margin-right: 6px; }
 
-/* BUG3修复：笔记右键菜单美化样式 */
-.ctx-menu-item.pin-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 10px;
-  border: none;
-  background: transparent;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--text-primary);
-  font-family: var(--font);
-  transition: background var(--transition);
-}
-.ctx-menu-item.pin-item:hover { background: var(--bg-hover); }
-.ctx-menu-item.pin-item.pinned { color: var(--accent); }
-.ctx-menu-item.pin-item.pinned:hover { background: var(--accent-light); }
-
-.ctx-menu-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 3px 4px;
-}
-
-/* 上移/下移按钮行 */
-.ctx-move-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
-}
-
-.ctx-move-label {
-  font-size: 10px;
-  color: var(--text-tertiary);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  flex: 1;
-  text-align: center;
-}
-
-.ctx-move-btn {
-  width: 28px;
-  height: 24px;
-  border: none;
-  background: var(--bg-input);
-  border-radius: 5px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  transition: all 0.15s ease;
-  padding: 0;
-}
-
-.ctx-move-btn:hover:not(:disabled) {
-  background: var(--accent-light);
-  color: var(--accent);
-  transform: scale(1.05);
-}
-
-.ctx-move-btn:active:not(:disabled) {
-  transform: scale(0.95);
-}
-
-.ctx-move-btn:disabled {
-  opacity: 0.2;
-  cursor: default;
-}
-
-/* 颜色选择 v3：圆形色块，两行 */
-.ctx-color-row-v2 {
-  display: flex;
-  gap: 6px;
-  padding: 3px 8px;
-  flex-wrap: nowrap;
-  justify-content: center;
-}
 
 .ctx-color-chip {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   cursor: pointer;
   display: flex;
@@ -3069,67 +3289,6 @@ defineExpose({
   position: absolute;
   filter: drop-shadow(0 1px 1px rgba(0,0,0,0.35));
 }
-
-.ctx-menu-item.danger-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 10px;
-  border: none;
-  background: transparent;
-  border-radius: 5px;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--danger);
-  font-family: var(--font);
-  transition: background var(--transition);
-}
-.ctx-menu-item.danger-trigger:hover { background: var(--danger-light); }
-
-.ctx-delete-confirm {
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.ctx-confirm-tip {
-  font-size: 11px;
-  color: var(--danger);
-  font-weight: 500;
-  text-align: center;
-}
-.ctx-confirm-btns {
-  display: flex;
-  gap: 4px;
-}
-.ctx-confirm-cancel {
-  flex: 1;
-  padding: 4px 0;
-  border: 0.5px solid var(--border);
-  background: transparent;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 11px;
-  color: var(--text-secondary);
-  font-family: var(--font);
-  transition: all var(--transition);
-}
-.ctx-confirm-cancel:hover { background: var(--bg-hover); }
-.ctx-confirm-ok {
-  flex: 1;
-  padding: 4px 0;
-  border: none;
-  background: var(--danger);
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 11px;
-  color: #fff;
-  font-family: var(--font);
-  font-weight: 500;
-  transition: all var(--transition);
-}
-.ctx-confirm-ok:hover { opacity: 0.85; }
 
 /* Toast 提示 */
 .panel-toast {
@@ -3163,12 +3322,12 @@ defineExpose({
   transform: translateX(-50%) translateY(10px);
 }
 
-/* 笔记按钮微交互 */
-.note-item {
+/* 笔记图标微交互 */
+.note-icon-item {
   transition: all 0.15s ease;
 }
-.note-item:hover {
-  transform: translateX(2px);
+.note-icon-item:hover {
+  transform: scale(1.05);
 }
 .editor-btn {
   transition: all 0.15s ease;

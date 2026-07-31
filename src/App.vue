@@ -7,7 +7,7 @@
         <img class="brand-icon" src="/app-icon.png" width="16" height="16" alt="icon" />
         <span class="brand-name">{{ $t('app.brand') }}</span>
         <span class="brand-en">FloatNote</span>
-        <span class="brand-ver">V 1.3.1</span>
+        <span class="brand-ver">V 1.3.2</span>
       </div>
       <!-- 极简模式下的记事本/待办切换（放在左侧品牌位置） -->
       <div class="titlebar-tab-switch" v-if="minimalMode">
@@ -44,7 +44,7 @@
               <img src="/app-icon.png" width="40" height="40" alt="FloatNote" style="border-radius:8px" />
               <div>
                 <div class="about-title">{{ currentLang === 'zh' ? '笺记' : 'FloatNote' }}</div>
-                <div class="about-version">V 1.3.1</div>
+                <div class="about-version">V 1.3.2</div>
               </div>
             </div>
             <div class="about-body">

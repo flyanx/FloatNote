@@ -1,11 +1,14 @@
 [package]
 name = "floatnote"
-version = "1.3.1"
+version = "1.3.2"
 edition = "2021"
 
 [profile.release]
 strip = true          # 去除调试符号，减小体积
-opt-level = "s"       # 优化体积而非速度
+opt-level = "z"       # 最大程度优化体积
+lto = true            # 链接时优化，跨 crate 内联去冗余
+codegen-units = 1     # 单编译单元，最佳优化
+panic = "abort"       # 移除 unwind 表，减小体积
 
 # Universal dependencies (desktop + Android)
 [dependencies]
@@ -23,10 +26,10 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 rfd = "0.15"
 xcap = "0.8"
-image = "0.25"
+image = { version = "0.25", default-features = false, features = ["png"] }
 arboard = "3"
 base64 = "0.22"
-reqwest = { version = "0.13.4", features = ["json"] }
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls"] }
 
 # Windows-only: native window opacity via SetLayeredWindowAttributes
 [target.'cfg(windows)'.dependencies]

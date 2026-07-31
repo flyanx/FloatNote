@@ -94,7 +94,8 @@
       "pin": "Pin Note",
       "moveUpTitle": "Move Up",
       "moveDownTitle": "Move Down",
-      "sortLabel": "Sort"
+      "sortLabel": "Sort",
+      "confirmDelete": "Delete this note?"
     },
     "editor": {
       "titlePlaceholder": "Title...",
