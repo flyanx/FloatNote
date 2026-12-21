@@ -77,7 +77,7 @@
         <button class="ctrl-btn lang-btn" @click="toggleLanguage" :title="$t('app.title.language')">
           {{ currentLang === 'zh' ? '中' : 'EN' }}
         </button>
-        <!-- 主题切换 + 透明度（弹出面板） -->
+        <!-- 主题、透明度与窗口快捷键 -->
         <div class="theme-btn-wrap">
           <button class="ctrl-btn" :class="{ active: showThemePicker }" @click.stop="showThemePicker = !showThemePicker" :title="$t('app.title.themeOpacity')">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -113,6 +113,8 @@
                 <input type="range" min="0.2" max="1" step="0.01" v-model.number="opacity" @input="applyOpacity" class="opacity-slider" />
                 <span class="opacity-val">{{ Math.round(opacity * 100) }}%</span>
               </div>
+              <HotkeyInput :binding="windowHotkey" :label="$t('app.hotkey.toggle')" />
+              <HotkeyInput :binding="screenshotHotkey" :label="$t('note.screenshot.title')" />
             </div>
           </transition>
         </div>
@@ -413,6 +415,8 @@ const { t } = useI18n()
 import NotePanel from './components/NotePanel.vue'
 import TodoPanel from './components/TodoPanel.vue'
 import SyncPanel from './components/SyncPanel.vue'
+import HotkeyInput from './components/HotkeyInput.vue'
+import { screenshotHotkey, windowHotkey } from './services/hotkeys.js'
 import { syncState as syncStateRef } from './services/syncState.js'
 import { initSyncState } from './services/syncState.js'
 
@@ -918,6 +922,20 @@ async function minimize() {
   }
 }
 
+async function toggleWindow() {
+  const win = getCurrentWebviewWindow()
+  const minimized = await win.isMinimized()
+  if (!minimized && await win.isVisible()) {
+    if (isClosing.value) return
+    await saveWindowState()
+    await win.hide()
+  } else {
+    if (minimized) await win.unminimize()
+    await win.show()
+    await win.setFocus()
+  }
+}
+
 async function hideToTray() {
   if (isClosing.value) return
   isClosing.value = true
@@ -935,8 +953,7 @@ async function hideToTray() {
     console.warn('hideToTray failed:', e)
   }
 
-  // 恢复状态（下次打开时重置）
-  await new Promise(r => setTimeout(r, 100))
+  // 隐藏后立即解除锁定，避免后台计时器延迟导致快捷键无法唤起。
   isClosing.value = false
 }
 
@@ -1087,6 +1104,7 @@ onMounted(async () => {
 
   // 监听云同步数据恢复事件，刷新子组件
   window.addEventListener('sync-data-applied', () => {
+    screenshotHotkey.reload()
     // 重新加载主题/设置
     const savedTheme = localStorage.getItem('sn-theme')
     if (savedTheme) theme.value = savedTheme
@@ -1155,7 +1173,8 @@ onMounted(async () => {
     console.error('onMounted error:', e)
   } finally {
     try {
-      await getCurrentWebviewWindow().show()
+      await invoke('show_on_startup')
+      await windowHotkey.bind(toggleWindow)
     } catch (e) {
       console.error('Failed to show window:', e)
     }
@@ -2344,7 +2363,8 @@ onMounted(async () => {
 .theme-picker-popup {
   position: absolute;
   top: calc(100% + 6px);
-  right: -30px;
+  right: min(-30px, calc(100vw - 400px));
+  width: 224px;
   z-index: 200;
   background: var(--bg-surface);
   border: 0.5px solid var(--border);

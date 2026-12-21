@@ -21,7 +21,7 @@
     },
     "title": {
       "cloudSync": "云同步",
-      "themeOpacity": "主题 / 透明度",
+      "themeOpacity": "主题 / 透明度 / 快捷键",
       "alwaysOnTop": "窗口置顶",
       "classicMode": "经典模式",
       "minimalMode": "极简模式",
@@ -34,6 +34,14 @@
       "renameCurrentTab": "重命名当前标签",
       "deleteCurrentTab": "删除当前标签",
       "language": "语言"
+    },
+    "hotkey": {
+      "toggle": "显示 / 隐藏",
+      "clear": "清除{label}快捷键",
+      "hint": "点击后按下组合键，按退格键停用，Esc 取消",
+      "disabled": "未启用",
+      "unavailable": "快捷键被占用或不可用，请换一组。",
+      "modifier": "请搭配 Ctrl、Alt 或 Shift 使用。"
     },
     "ctx": {
       "unlockTab": "解锁标签页",
@@ -107,8 +115,7 @@
       "title": "截图",
       "direct": "直接截图",
       "hide": "隐藏后截图",
-      "hotkeyLabel": "快捷键",
-      "hotkeyPlaceholder": "点击输入快捷键..."
+      "hotkeyLabel": "快捷键"
     },
     "io": {
       "importTitle": "导入",

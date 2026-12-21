@@ -1,12 +1,14 @@
 <template>
-  <div class="screenshot-overlay" @contextmenu.prevent @keydown.esc.prevent="cancel" tabindex="0" ref="overlayEl"
+  <div class="screenshot-overlay" @contextmenu.prevent tabindex="0" ref="overlayEl"
     @mousemove="onMouseMove" @mouseup="onMouseUp">
     <!-- 截图图片（底层） -->
     <img
       ref="imgEl"
       :src="dataUrl"
       class="screenshot-img"
+      draggable="false"
       @load="onImageLoad"
+      @error="cancel"
       @mousedown.prevent="onMouseDown"
       @dblclick.prevent="onDblClick"
     />
@@ -33,7 +35,7 @@
 
     <!-- 尺寸标签 -->
     <div v-if="hasSelection" class="size-label" :style="sizeLabelStyle">
-      {{ selW }} × {{ selH }}
+      {{ cropRect.width }} × {{ cropRect.height }}
     </div>
 
     <!-- 操作栏 -->
@@ -55,9 +57,7 @@
 </template>
 
 <script setup>
-import { useI18n } from 'vue-i18n'
-const { t } = useI18n()
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 
 const props = defineProps({
@@ -65,7 +65,7 @@ const props = defineProps({
   imgWidth: { type: Number, required: true },
   imgHeight: { type: Number, required: true },
 })
-const emit = defineEmits(['done', 'cancel'])
+const emit = defineEmits(['ready', 'done', 'cancel'])
 
 const overlayEl = ref(null)
 const imgEl = ref(null)
@@ -101,14 +101,16 @@ const selRect = computed(() => {
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }
 })
 
-const selW = computed(() => {
-  if (!selRect.value) return 0
-  return Math.round(selRect.value.w * displayInfo.value.scale)
-})
-
-const selH = computed(() => {
-  if (!selRect.value) return 0
-  return Math.round(selRect.value.h * displayInfo.value.scale)
+// 按图片显示范围换算两个端点，保证标尺和剪贴板使用同一组物理像素。
+const cropRect = computed(() => {
+  const r = selRect.value
+  if (!r) return null
+  const { offsetX, offsetY, scale } = displayInfo.value
+  const x = Math.max(0, Math.round((r.x - offsetX) * scale))
+  const y = Math.max(0, Math.round((r.y - offsetY) * scale))
+  const right = Math.min(props.imgWidth, Math.round((r.x + r.w - offsetX) * scale))
+  const bottom = Math.min(props.imgHeight, Math.round((r.y + r.h - offsetY) * scale))
+  return { x, y, width: right - x, height: bottom - y }
 })
 
 const selectionStyle = computed(() => {
@@ -158,7 +160,19 @@ const actionBarStyle = computed(() => {
   }
 })
 
-function onImageLoad() {
+async function onImageLoad() {
+  // 隐藏的 WebView 可能暂停逐帧回调，直接等待图片解码完成。
+  try {
+    await imgEl.value.decode()
+    updateDisplayInfo()
+    emit('ready')
+    overlayEl.value?.focus()
+  } catch {
+    cancel()
+  }
+}
+
+function updateDisplayInfo() {
   const img = imgEl.value
   if (!img) return
 
@@ -167,10 +181,10 @@ function onImageLoad() {
   const contW = window.innerWidth
   const contH = window.innerHeight
 
-  // 图片需要覆盖整个窗口，使用 cover 模式的等比缩放
+  // 与图片的 object-fit: contain 保持一致。
   const scaleW = contW / natW
   const scaleH = contH / natH
-  const scale = Math.max(scaleW, scaleH)
+  const scale = Math.min(scaleW, scaleH)
   const dispW = natW * scale
   const dispH = natH * scale
   const offX = (contW - dispW) / 2
@@ -183,8 +197,6 @@ function onImageLoad() {
     offsetY: offY,
     scale: natW / dispW,
   }
-
-  nextTick(() => overlayEl.value?.focus())
 }
 
 function clampPos(e) {
@@ -205,16 +217,13 @@ function onMouseDown(e) {
   if (e.button !== 0) return
   const pos = clampPos(e)
 
-  // 已有选区：点击选区内 → 移动选区；点击选区外 → 不做任何事
-  if (hasSelection.value && selRect.value && selRect.value.w >= 5 && selRect.value.h >= 5) {
-    if (isInsideSelection(pos)) {
-      isMoving.value = true
-      moveOrigin = { x: pos.x - selRect.value.x, y: pos.y - selRect.value.y }
-    }
+  // 在选区内拖动可移动，选区外可直接重新框选。
+  if (isInsideSelection(pos)) {
+    isMoving.value = true
+    moveOrigin = { x: pos.x - selRect.value.x, y: pos.y - selRect.value.y }
     return
   }
 
-  // 无选区：开始框选
   selStart.value = pos
   selEnd.value = pos
   isDragging.value = true
@@ -253,7 +262,7 @@ function onMouseUp(e) {
     isDragging.value = false
     selEnd.value = clampPos(e)
     // 选区太小则清除
-    if (selRect.value && selRect.value.w < 5 && selRect.value.h < 5) {
+    if (selRect.value && (selRect.value.w < 5 || selRect.value.h < 5)) {
       selStart.value = null
       selEnd.value = null
     }
@@ -270,6 +279,7 @@ function onMouseUp(e) {
 
 // 手柄拖拽开始
 function onHandleDown(e, handleId) {
+  if (e.button !== 0) return
   isResizing.value = true
   resizeHandle = handleId
   // 保存固定角/边的坐标
@@ -289,8 +299,6 @@ let _resizeFixed = null
 function applyResize(pos) {
   if (!_resizeFixed) return
   const f = _resizeFixed
-  const info = displayInfo.value
-
   let newLeft = f.left
   let newTop = f.top
   let newRight = f.right
@@ -301,16 +309,6 @@ function applyResize(pos) {
   if (resizeHandle.includes('r')) newRight = pos.x
   if (resizeHandle.includes('t')) newTop = pos.y
   if (resizeHandle.includes('b')) newBottom = pos.y
-
-  // 只调整手柄涉及的维度（边中点只调一个维度）
-  if (resizeHandle === 'l' || resizeHandle === 'r') {
-    newTop = f.top
-    newBottom = f.bottom
-  }
-  if (resizeHandle === 't' || resizeHandle === 'b') {
-    newLeft = f.left
-    newRight = f.right
-  }
 
   // 确保最小尺寸
   if (newRight - newLeft < 5) {
@@ -327,25 +325,17 @@ function applyResize(pos) {
 }
 
 function onDblClick(e) {
-  if (hasSelection.value && selRect.value && selRect.value.w >= 5 && selRect.value.h >= 5) {
-    confirmCrop()
-  }
+  if (isInsideSelection(clampPos(e))) confirmCrop()
 }
 
+let finishing = false
+
 async function confirmCrop() {
-  const r = selRect.value
-  if (!r) return
-
-  const scale = displayInfo.value.scale
-  const px = Math.round((r.x - displayInfo.value.offsetX) * scale)
-  const py = Math.round((r.y - displayInfo.value.offsetY) * scale)
-  const pw = Math.round(r.w * scale)
-  const ph = Math.round(r.h * scale)
-
+  const rect = cropRect.value
+  if (!rect || !rect.width || !rect.height || finishing || isDragging.value) return
+  finishing = true
   try {
-    await invoke('finish_region_screenshot', {
-      x: px, y: py, width: pw, height: ph
-    })
+    await invoke('finish_region_screenshot', rect)
     emit('done')
   } catch (e) {
     console.error('截图裁剪失败:', e)
@@ -353,10 +343,9 @@ async function confirmCrop() {
   }
 }
 
-async function cancel() {
-  try {
-    await invoke('cancel_region_screenshot')
-  } catch (_) {}
+function cancel() {
+  if (finishing) return
+  finishing = true
   emit('cancel')
 }
 
@@ -369,10 +358,12 @@ function onKeydown(e) {
 }
 
 onMounted(() => {
+  window.addEventListener('resize', updateDisplayInfo)
   window.addEventListener('keydown', onKeydown)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', updateDisplayInfo)
   window.removeEventListener('keydown', onKeydown)
 })
 </script>
@@ -382,16 +373,10 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   z-index: 99999;
-  background: #000;
+  background: transparent;
   cursor: crosshair;
   outline: none;
   user-select: none;
-  animation: overlayFadeIn 0.15s ease;
-}
-
-@keyframes overlayFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 .screenshot-img {

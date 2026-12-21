@@ -196,17 +196,7 @@
                   {{ $t('note.screenshot.hide') }}
                 </button>
                 <div class="ss-divider"></div>
-                <div class="ss-hotkey-row">
-                  <span class="ss-hotkey-label">{{ $t('note.screenshot.hotkeyLabel') }}</span>
-                  <input
-                    class="ss-hotkey-input"
-                    :value="screenshotHotkey"
-                    @keydown.prevent="captureHotkey"
-                    @blur="saveHotkey"
-                    :placeholder="$t('note.screenshot.hotkeyPlaceholder')"
-                    readonly
-                  />
-                </div>
+                <HotkeyInput :binding="screenshotHotkey" :label="$t('note.screenshot.hotkeyLabel')" :action="$t('note.screenshot.title')" />
               </div>
             </transition>
           </div>
@@ -500,9 +490,10 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
+import HotkeyInput from './HotkeyInput.vue'
+import { screenshotHotkey } from '../services/hotkeys.js'
 // docx 和 mammoth 体积大（~6MB 源码），改为动态导入，只在导出/导入 Word 时加载
 // 截图窗口由 Rust 后端独立创建，主窗口不再导入 ScreenshotOverlay
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { invoke } from '@tauri-apps/api/core'
 import { readJSON, writeJSON } from '../utils/storage.js'
 import { addItemToTrash } from '../utils/trash.js'
@@ -548,7 +539,6 @@ const dragOverPos = ref(null) // 'top' | 'bottom'
 
 // 截图相关
 const showScreenshotMenu = ref(false)
-const screenshotHotkey = ref(localStorage.getItem('sn-screenshot-hotkey') || 'CommandOrControl+Shift+A')
 // 截图窗口由 Rust 后端独立创建，主窗口不再维护截图覆盖层状态
 let _lastScreenshotMode = 'direct' // 用于快捷键触发
 
@@ -1133,73 +1123,15 @@ function insertImage() {
 }
 
 // ===== 截图功能 =====
-// 截图窗口由 Rust 后端独立创建（非透明、无边框、全屏、置顶）
-// 主窗口只需要：隐藏自己 → 调用 capture_screen → Rust 自动创建截图窗口并恢复主窗口
-
 async function startScreenshot(mode) {
   showScreenshotMenu.value = false
   _lastScreenshotMode = mode
-  const win = getCurrentWebviewWindow()
-
-  // 隐藏后截图：先隐藏主窗口，等待 DWM 刷新
-  if (mode === 'hide') {
-    try {
-      await win.hide()
-      await new Promise(r => setTimeout(r, 300))
-    } catch (e) {
-      console.warn('隐藏窗口失败:', e)
-    }
-  }
-
-  // 截图（Rust 后端会自动创建独立的截图全屏窗口）
   try {
-    await invoke('capture_screen')
+    await invoke('capture_screen', { hideMain: mode === 'hide' })
   } catch (e) {
     const err = typeof e === 'string' ? e : (e?.message || t('common.unknownError'))
     console.error('截图失败:', err)
     showToast(t('note.toast.screenshotFailed', { error: err }))
-    // 截图失败时恢复主窗口
-    if (mode === 'hide') {
-      try { await win.show(); await win.setFocus() } catch {}
-    }
-  }
-}
-
-// 快捷键捕获
-function captureHotkey(e) {
-  const parts = []
-  if (e.ctrlKey || e.metaKey) parts.push('CommandOrControl')
-  if (e.shiftKey) parts.push('Shift')
-  if (e.altKey) parts.push('Alt')
-  const key = e.key
-  if (!['Control', 'Shift', 'Alt', 'Meta'].includes(key)) {
-    parts.push(key.length === 1 ? key.toUpperCase() : key)
-  }
-  if (parts.length >= 2) {
-    screenshotHotkey.value = parts.join('+')
-  }
-}
-
-function saveHotkey() {
-  const hk = screenshotHotkey.value
-  if (hk) {
-    localStorage.setItem('sn-screenshot-hotkey', hk)
-    registerScreenshotHotkey()
-  }
-}
-
-async function registerScreenshotHotkey() {
-  try {
-    const { register, unregister } = await import('@tauri-apps/plugin-global-shortcut')
-    const hk = screenshotHotkey.value
-    if (!hk) return
-    // 先注销旧的
-    try { await unregister(hk) } catch {}
-    await register(hk, () => {
-      startScreenshot(_lastScreenshotMode)
-    })
-  } catch (e) {
-    console.warn('快捷键注册失败:', e)
   }
 }
 
@@ -1975,7 +1907,7 @@ onMounted(() => {
   })
 
   // 注册截图快捷键
-  registerScreenshotHotkey()
+  screenshotHotkey.bind(() => startScreenshot(_lastScreenshotMode))
 
   // 监听 App.vue 的事件（保存引用以便卸载时清理）
   _noteListeners.switchNotebook = (e) => {
@@ -3356,7 +3288,7 @@ defineExpose({
   border-radius: 10px;
   padding: 4px;
   box-shadow: 0 8px 28px rgba(0,0,0,0.18);
-  min-width: 160px;
+  width: 198px;
   animation: fadeIn 0.12s ease;
 }
 
@@ -3384,39 +3316,6 @@ defineExpose({
   height: 1px;
   background: var(--border);
   margin: 3px 4px;
-}
-
-.ss-hotkey-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-}
-
-.ss-hotkey-label {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  flex-shrink: 0;
-}
-
-.ss-hotkey-input {
-  flex: 1;
-  min-width: 0;
-  border: 0.5px solid var(--border);
-  border-radius: 5px;
-  padding: 4px 8px;
-  font-size: 11px;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-family: var(--font);
-  outline: none;
-  cursor: pointer;
-  transition: border-color 0.15s;
-}
-
-.ss-hotkey-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--accent-light);
 }
 
 /* ===== 富文本图片工具条 ===== */

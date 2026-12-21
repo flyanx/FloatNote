@@ -58,10 +58,10 @@ Built with [Tauri 2](https://tauri.app/) + [Vue 3](https://vuejs.org/) + [Rust](
 
 | Feature | Description |
 |---|---|
-| Full-Screen Capture | Standalone fullscreen window covering the entire display including taskbar |
+| Region Capture | Drag to select an area. Drag inside to move, drag a handle to resize, or drag outside to start over. |
 | Hide & Capture | Auto-hide main window before capturing to avoid capturing the app itself |
-| Clipboard Copy | Auto-copy selected region to clipboard |
-| Hotkey | Default `Ctrl + Shift + A`, customizable in settings |
+| Clipboard Copy | Press Enter, double-click the selection or click Copy to copy the selected area. |
+| Hotkey | Defaults to `Ctrl + Shift + A`. Change or disable it in the theme or screenshot menu. |
 
 ### Import & Export
 
@@ -138,6 +138,9 @@ Build output: `src-tauri/target/release/`
 | `Ctrl + U` | Underline (rich text mode) |
 | `Ctrl + Shift + V` | Paste as plain text |
 | `Ctrl + Shift + A` | Screenshot |
+| `Alt + C` | Show or hide the main window globally. Restores and focuses a minimized window. |
+
+In the title bar's theme menu, click the **Show / Hide** or **Screenshot** field and press a new key combination. Click × or press Backspace to disable a shortcut across restarts. You can still take screenshots from the notebook menu. Press Esc to cancel a capture.
 
 ---
 

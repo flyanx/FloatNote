@@ -44,16 +44,28 @@ struct TrayState {
 
 #[cfg(desktop)]
 struct ScreenshotState {
+    creating: Mutex<()>,
     image: Mutex<Option<image::RgbaImage>>,
 }
 
 #[cfg(desktop)]
 struct MainWindowState {
-    pos: Mutex<Option<tauri::PhysicalPosition<i32>>>,
-    size: Mutex<Option<tauri::PhysicalSize<u32>>>,
+    initial_show: std::sync::Once,
 }
 
 // ========== Desktop-only functions ==========
+// 前端初始化和超时兜底共用一次显示机会，避免用户刚隐藏窗口又被强制唤起。
+#[cfg(desktop)]
+#[tauri::command]
+fn show_on_startup(app: tauri::AppHandle) {
+    app.state::<MainWindowState>().initial_show.call_once(|| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    });
+}
+
 #[cfg(desktop)]
 fn acquire_single_instance() -> Option<TcpListener> {
     match TcpListener::bind(("127.0.0.1", SINGLE_INSTANCE_PORT)) {
@@ -213,16 +225,59 @@ fn get_screen_size(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
 fn capture_screen(
     app: tauri::AppHandle,
     state: tauri::State<ScreenshotState>,
-    win_state: tauri::State<MainWindowState>,
-) -> Result<serde_json::Value, String> {
-    // 保存主窗口状态
-    if let Some(main) = app.get_webview_window("main") {
-        let pos = main.outer_position().ok();
-        let size = main.outer_size().ok();
-        *win_state.pos.lock().unwrap() = pos;
-        *win_state.size.lock().unwrap() = size;
+    hide_main: bool,
+) -> Result<(), String> {
+    // 连按快捷键时只保留当前截图，不能异步关闭后立即创建同名窗口。
+    let Ok(_creating) = state.creating.try_lock() else {
+        return Ok(());
+    };
+    if let Some(window) = app.get_webview_window("screenshot") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.set_focus();
+        }
+        return Ok(());
     }
 
+    // 只恢复本次为截图而隐藏的窗口，保留原有的最小化、托盘和置顶状态。
+    let hidden = app.get_webview_window("main").filter(|window| {
+        hide_main && window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
+    });
+    if let Some(main) = &hidden {
+        main.hide().map_err(|e| format!("隐藏主窗口失败: {}", e))?;
+        thread::sleep(Duration::from_millis(300));
+    }
+
+    let result = open_screenshot_window(&app, &state);
+    let cleanup = move || {
+        if let Ok(mut image) = app.state::<ScreenshotState>().image.lock() {
+            *image = None;
+        }
+        if let Some(main) = &hidden {
+            let _ = main.show();
+            let _ = main.set_focus();
+        }
+    };
+    match result {
+        Ok(window) => {
+            window.on_window_event(move |event| {
+                if matches!(event, WindowEvent::Destroyed) {
+                    cleanup();
+                }
+            });
+            Ok(())
+        }
+        Err(error) => {
+            cleanup();
+            Err(error)
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn open_screenshot_window(
+    app: &tauri::AppHandle,
+    state: &ScreenshotState,
+) -> Result<tauri::WebviewWindow, String> {
     let monitors = xcap::Monitor::all().map_err(|e| format!("获取显示器列表失败: {}", e))?;
     let monitor = monitors.iter()
         .find(|m| m.is_primary().unwrap_or(false))
@@ -230,88 +285,24 @@ fn capture_screen(
         .ok_or_else(|| "未找到显示器".to_string())?;
 
     let img = monitor.capture_image().map_err(|e| format!("截屏失败: {}", e))?;
-    let (w, h) = (img.width(), img.height());
+    // 选区窗口通过 get_screenshot_data 读取原图，只需编码一次。
+    *state.image.lock().map_err(|e| format!("锁失败: {}", e))? = Some(img);
 
-    // 存入 state
-    {
-        let mut guard = state.image.lock().map_err(|e| format!("锁失败: {}", e))?;
-        *guard = Some(img.clone());
-    }
-
-    // 编码为 PNG base64
-    let mut buf = Cursor::new(Vec::new());
-    let encoder = PngEncoder::new(&mut buf);
-    encoder.write_image(
-        img.as_raw(),
-        w, h,
-        image::ExtendedColorType::Rgba8,
-    ).map_err(|e| format!("PNG 编码失败: {}", e))?;
-
-    let b64 = BASE64_STANDARD.encode(buf.get_ref());
-    let data_url = format!("data:image/png;base64,{}", b64);
-
-    // 关闭已存在的截图窗口
-    if let Some(old) = app.get_webview_window("screenshot") {
-        let _ = old.close();
-    }
-
-    // 创建截图窗口（非透明、无边框、全屏、置顶）
-    let _screenshot_win = tauri::WebviewWindowBuilder::new(
-        &app,
+    tauri::WebviewWindowBuilder::new(
+        app,
         "screenshot",
         tauri::WebviewUrl::App("screenshot.html".into())
     )
-    .transparent(false)
+    // 选区图片解码完成后再由前端显示窗口，准备期间保持桌面可见。
+    .transparent(true)
     .decorations(false)
     .always_on_top(true)
     .skip_taskbar(true)
     .fullscreen(true)
-    .visible(true)
+    .visible(false)
+    .focused(false)
     .build()
-    .map_err(|e| format!("创建截图窗口失败: {}", e))?;
-
-    Ok(serde_json::json!({
-        "dataUrl": data_url,
-        "imgWidth": w,
-        "imgHeight": h
-    }))
-}
-
-/// 关闭截图窗口并恢复主窗口
-#[cfg(desktop)]
-#[tauri::command]
-fn close_screenshot_window(
-    app: tauri::AppHandle,
-    win_state: tauri::State<MainWindowState>,
-) -> Result<(), String> {
-    // 关闭截图窗口
-    if let Some(win) = app.get_webview_window("screenshot") {
-        let _ = win.close();
-    }
-
-    // 恢复主窗口
-    if let Some(main) = app.get_webview_window("main") {
-        let _ = main.set_always_on_top(false);
-        let _ = main.set_skip_taskbar(false);
-        let _ = main.set_decorations(false);
-
-        // 恢复原始尺寸和位置
-        if let Ok(guard) = win_state.size.lock() {
-            if let Some(size) = *guard {
-                let _ = main.set_size(size);
-            }
-        }
-        if let Ok(guard) = win_state.pos.lock() {
-            if let Some(pos) = *guard {
-                let _ = main.set_position(pos);
-            }
-        }
-
-        let _ = main.show();
-        let _ = main.set_focus();
-    }
-
-    Ok(())
+    .map_err(|e| format!("创建截图窗口失败: {}", e))
 }
 
 #[cfg(desktop)]
@@ -325,7 +316,12 @@ fn finish_region_screenshot(
         guard.take().ok_or_else(|| "无可用的截图数据".to_string())?
     };
 
-    // 裁剪
+    // 校验物理像素范围，避免越界或空选区触发无效裁剪。
+    if width == 0 || height == 0 || width > img.width().saturating_sub(x)
+        || height > img.height().saturating_sub(y)
+    {
+        return Err("截图选区无效".into());
+    }
     let cropped = image::imageops::crop_imm(&img, x, y, width, height).to_image();
 
     // 写入剪贴板
@@ -336,14 +332,6 @@ fn finish_region_screenshot(
         bytes: cropped.into_raw().into(),
     }).map_err(|e| format!("写入剪贴板失败: {}", e))?;
 
-    Ok(())
-}
-
-#[cfg(desktop)]
-#[tauri::command]
-fn cancel_region_screenshot(state: tauri::State<ScreenshotState>) -> Result<(), String> {
-    let mut guard = state.image.lock().map_err(|e| format!("锁失败: {}", e))?;
-    *guard = None;
     Ok(())
 }
 
@@ -456,9 +444,8 @@ fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             save_markdown_file, save_text_file, save_binary_file, set_skip_taskbar,
-            set_window_opacity,
-            capture_screen, finish_region_screenshot, cancel_region_screenshot,
-            get_screenshot_data, get_screen_size, close_screenshot_window,
+            set_window_opacity, show_on_startup,
+            capture_screen, finish_region_screenshot, get_screenshot_data, get_screen_size,
             supabase_request,
             save_config_to_file, load_config_from_file,
         ])
@@ -467,11 +454,11 @@ fn run() {
             single_instance_listener: Mutex::new(None),
         })
         .manage(ScreenshotState {
+            creating: Mutex::new(()),
             image: Mutex::new(None),
         })
         .manage(MainWindowState {
-            pos: Mutex::new(None),
-            size: Mutex::new(None),
+            initial_show: std::sync::Once::new(),
         })
         .setup(|app| {
             // Single instance
@@ -542,15 +529,12 @@ fn run() {
             let state = app.state::<TrayState>();
             *state.tray.lock().unwrap() = Some(tray);
 
-            // Safety net: if frontend fails to call show() within 3s, force show
+            // 仅在前端未及时完成初始化时显示主窗口
             {
                 let handle = app.handle().clone();
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs(3));
-                    if let Some(window) = handle.get_webview_window("main") {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
+                    show_on_startup(handle);
                 });
             }
 
