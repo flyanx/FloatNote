@@ -21,7 +21,7 @@
     },
     "title": {
       "cloudSync": "Cloud Sync",
-      "themeOpacity": "Theme / Opacity",
+      "themeOpacity": "Theme / Opacity / Hotkey",
       "alwaysOnTop": "Always on Top",
       "classicMode": "Classic Mode",
       "minimalMode": "Minimal Mode",
@@ -34,6 +34,14 @@
       "renameCurrentTab": "Rename Current Tab",
       "deleteCurrentTab": "Delete Current Tab",
       "language": "Language"
+    },
+    "hotkey": {
+      "toggle": "Show / Hide",
+      "clear": "Clear {label} shortcut",
+      "hint": "Press a shortcut, Backspace to disable, or Esc to cancel",
+      "disabled": "Disabled",
+      "unavailable": "Shortcut unavailable. Try another combination.",
+      "modifier": "Include Ctrl, Alt or Shift."
     },
     "ctx": {
       "unlockTab": "Unlock Tab",
@@ -107,8 +115,7 @@
       "title": "Screenshot",
       "direct": "Screenshot",
       "hide": "Screenshot (Hidden)",
-      "hotkeyLabel": "Hotkey",
-      "hotkeyPlaceholder": "Click to set hotkey..."
+      "hotkeyLabel": "Hotkey"
     },
     "io": {
       "importTitle": "Import",
